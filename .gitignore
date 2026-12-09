@@ -1,0 +1,56 @@
+# Datasets and generated data
+data/
+data_partition/
+src/datasets/annotations/
+src/datasets/vocabs/*.pkl
+dataset_k_split.pkl
+coco_subset_idx_file_q10000
+
+# Experiment outputs and monitoring data
+experiments/
+tensorboard/
+src/tensorboard/
+logs/
+runs/
+checkpoints/
+outputs/
+results/
+
+# Downloaded or generated model weights
+*.pt
+*.pth
+*.ckpt
+*.bin
+*.safetensors
+*.onnx
+*.pkl
+*.pickle
+*.npy
+*.npz
+
+# Python and build artifacts
+__pycache__/
+*.py[cod]
+*.so
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+build/
+dist/
+
+# Local environments and editor files
+.env
+.venv/
+venv/
+env/
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# OS files
+.DS_Store
+Thumbs.db
+
