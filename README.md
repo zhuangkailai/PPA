@@ -1,88 +1,121 @@
 # PPA: Prototype-Guided Multimodal Federated Learning
 
-This repository contains a PyTorch implementation of a prototype-guided extension of heterogeneous multimodal federated learning. It includes the original FedAFD-style adversarial alignment and similarity-guided ensemble distillation (SED) pipeline, together with public dual-prototype alignment and optional private class-prototype alignment.
+PPA is a PyTorch implementation of prototype-guided heterogeneous multimodal federated learning. The project aligns image-only, text-only, and multimodal clients through a shared public semantic space, then uses private task information to preserve client-specific knowledge.
 
-The project studies three client types: image-only clients on CIFAR-100, text-only clients on AG NEWS, and multimodal image-text retrieval clients on Flickr30K. The server trains and evaluates a multimodal retrieval model on MS-COCO.
+## Overview
 
-## Method Overview
+The system contains three types of clients:
 
-The federated training pipeline supports the following modes:
+- Image-only clients for CIFAR-100 classification.
+- Text-only clients for AG NEWS classification.
+- Multimodal clients for Flickr30K image-text retrieval.
 
-- `--BAA`: the original bi-level adversarial alignment path.
-- `--prototype_alignment`: public image/text prototype construction and client-side prototype alignment.
-- `--private_prototype_alignment`: optional same-task private class-prototype exchange and alignment for unimodal clients, used together with `--prototype_alignment`.
-- `--agg_method SED`: similarity-guided ensemble distillation for server-side aggregation.
+The server uses a public image-text dataset to construct paired image and text semantic prototypes. During each communication round, clients perform local task training and public prototype alignment. Unimodal clients can additionally compute private class prototypes, align same-task client knowledge, and replay missing classes. The server aggregates client public representations and updates the global image-text retrieval model through representation distillation.
 
-Public prototypes are built from server-side public representations. Clients use the selected public samples to align their representations with the shared semantic space before uploading public representations for SED.
+## Main Components
 
-![alt text](./assets/FedAFD.png)
+- Public dual-prototype construction with normalized feature clustering.
+- Prototype-guided client alignment using prototype contrastive learning and soft assignment consistency.
+- Optional private class-prototype exchange for same-task image or text clients.
+- Missing-class prototype replay for improving non-IID classification clients.
+- Similarity-weighted ensemble aggregation of client public representations.
+- Server-side multimodal retrieval evaluation on MS-COCO.
 
 ## Requirements
 
-```
-conda create -n fedafd python=3.8
-conda activate fedafd
-cd FedAFD7
+```bash
+conda create -n ppa python=3.8
+conda activate ppa
 pip install -r requirements.txt
-# Install `apex`
+
+# Optional CUDA extension dependency used by the training stack.
 conda install -c nvidia cuda-toolkit=11.7
-cd ./apex
-pip install -v --disable-pip-version-check --no-cache-dir --no-build-isolation --global-option="--cpp_ext" --global-option="--cuda_ext" ./
+cd apex
+pip install -v --disable-pip-version-check --no-cache-dir \
+    --no-build-isolation \
+    --global-option="--cpp_ext" \
+    --global-option="--cuda_ext" ./
 cd ..
 ```
 
-## Data and Model Files
+## Data and Model Preparation
 
-Datasets and downloaded model weights are intentionally excluded from this repository by `.gitignore`. Prepare them locally before running experiments. The expected data layout is:
+Datasets, client partitions, downloaded checkpoints, and generated experiment artifacts are excluded from version control. Prepare them locally using the following layout:
 
 ```text
-FedAFD7/data/
-├── datasets
-│   └── AG_NEWS
+PPA/data/
+├── datasets/
+│   └── AG_NEWS/
 │       ├── train.csv
 │       └── test.csv
-├── cifar100
-│   └── cifar-100-python
-├── flickr30k
-│   └── flickr30k-images
-├── mmdata
-│   ├── MSCOCO
-│   │   └── 2014
-│   │       ├── allimages
-│   │       ├── annotations
-│   │       ├── train2014
-│   │       └── val2014
+├── cifar100/
+│   └── cifar-100-python/
+├── flickr30k/
+│   └── flickr30k-images/
+└── mmdata/
+    └── MSCOCO/
+        └── 2014/
+            ├── allimages/
+            ├── annotations/
+            ├── train2014/
+            └── val2014/
 ```
 
-The BERT checkpoint required by the text encoder is also excluded from version control. Place the compatible checkpoint under `src/networks/models/bert-base-uncased/` or update the model-loading configuration for your environment.
+Place the compatible text-encoder checkpoint under `src/networks/models/bert-base-uncased/`, or update the model-loading configuration for your environment.
 
 ## Usage
 
+Run commands from the repository root. A public prototype alignment experiment can be started with:
+
+```bash
+python src/fedafd.py \
+    --name iid_ppa \
+    --partition homo \
+    --server_lr 1e-5 \
+    --prototype_alignment \
+    --agg_method SED \
+    --device 0 \
+    --batch_size 512 \
+    --comm_rounds 20 \
+    --local_epochs 5 \
+    --num_img_clients 3 \
+    --num_txt_clients 3 \
+    --num_mm_clients 4 \
+    --pub_data_num 10000 \
+    --seed 2024
 ```
-# Original FedAFD-style BAA baseline, IID
-python src/fedafd.py --name iid_baa --partition homo --server_lr 1e-5 --BAA --agg_method SED
 
-# Public prototype alignment, IID
-python src/fedafd.py --name iid_ppa --partition homo --server_lr 1e-5 --prototype_alignment --agg_method SED
+For a Non-IID experiment with private class-prototype alignment:
 
-# Public plus private prototype alignment, Non-IID
-python src/fedafd.py --name noniid_ppa_private \
-    --partition hetero --alpha 0.1 --server_lr 1e-5 \
-    --prototype_alignment --private_prototype_alignment --agg_method SED
+```bash
+python src/fedafd.py \
+    --name noniid_ppa_private \
+    --partition hetero \
+    --alpha 0.1 \
+    --server_lr 1e-5 \
+    --prototype_alignment \
+    --private_prototype_alignment \
+    --agg_method SED \
+    --device 0 \
+    --batch_size 512 \
+    --comm_rounds 20 \
+    --local_epochs 5 \
+    --num_img_clients 3 \
+    --num_txt_clients 3 \
+    --num_mm_clients 4 \
+    --pub_data_num 10000 \
+    --seed 2024
+```
 
-# Local-only comparison, Non-IID
-python src/local.py --name noniid_local --partition hetero --alpha 0.1 --server_lr 1e-5
-
-Common experiment options include `--comm_rounds`, `--local_epochs`, `--batch_size`, `--num_img_clients`, `--num_txt_clients`, `--num_mm_clients`, `--pub_data_num`, and `--device`. Run `python src/fedafd.py --help` for the complete list.
+Use `python src/fedafd.py --help` to inspect all available prototype, client, aggregation, and optimization options. The local-only comparison entry point is `src/local.py`.
 
 ## Reproducibility and Privacy
 
-Set `--seed` for deterministic experiment initialization where supported. Do not commit private datasets, downloaded checkpoints, client partitions, experiment logs, TensorBoard event files, or generated result files. The repository stores the implementation and configuration needed to reproduce the experiments, while data and model artifacts must be supplied separately.
-```
+Set `--seed` when comparing experiments. Do not commit private datasets, client partitions, model weights, logs, TensorBoard event files, checkpoints, or generated results. These files are excluded by `.gitignore`; the repository contains the implementation, configuration, and documentation required to prepare and run the experiments.
 
 ## Acknowledgement
 
-The implementation of this repository is based on the open-source project [CreamFL](https://github.com/FLAIR-THU/CreamFL).
+The implementation uses components from the open-source project [CreamFL](https://github.com/FLAIR-THU/CreamFL).
 
 
 
